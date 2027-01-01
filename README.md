@@ -2,18 +2,22 @@
 
 Offline Kotlin / Jetpack Compose bookkeeping for Android 9 and newer. MIT licensed. No ads or subscriptions.
 
+## Moving from 1.0.1
+
+The CI signing key was temporary. This preview has its own app ID so both versions can stay installed. In 1.0.1 open More, choose a backup password and export. Install the new APK from GitHub Releases. Open Backups on the welcome screen, enter the same password and restore the file. Verify the records before removing any app. The old PIN is restored too.
+
 ## Build
 
 Use JDK 17, Android SDK 35 and Build Tools 34.0.0. Set ANDROID_HOME or configure sdk.dir in local.properties. Run `bash gradlew testDebugUnitTest assembleDebug`. The test APK is under app/build/outputs/apk/debug. Use Android Studio's signed APK workflow with your own key for distribution. Keep signing keys outside Git.
 
-This independent build uses io.businesspocket and version 1.0.1 (2). Before updating another installation, verify its package ID, signing certificate, version code and database migration needs. Do not uninstall a previous app without exporting its data.
+This independent build uses io.businesspocket.preview and version 1.1.0 (3). Before updating another installation, verify its package ID, signing certificate, version code and database migration needs. Do not uninstall a previous app without exporting its data.
 
 ## Use
 
 1. Create a business. Add products, unit costs, prices and quantities in Stock.
 2. Select a percentage in Jars. In Sell, choose quantities and record cash or issue an invoice. Invoices deduct stock immediately. Payment in Home recognizes revenue and cost and allocates savings once.
 3. Home shows lifetime sales and gross profit (sales less cost of goods sold). Supplier payments reduce register cash independently. Savings deposits transfer from the register. Tips are tracked separately. These are local records, with no transfer of real funds.
-4. Sign in Sell before posting. Open activity in Home to print or choose Save as PDF in Android Print. Supplier checks are non-negotiable records. No bank processing, VAT filing or certified fiscal register functionality.
+4. Sign in Sell before posting. Expand a row in Home → Activity to print or choose Save as PDF in Android Print. Supplier checks are non-negotiable records. No bank processing, VAT filing or certified fiscal register functionality.
 5. In More set a PIN before enabling biometric unlock. Export password-encrypted backups regularly and before removing the app. Restore replaces every business and security settings. Keep the password and backed-up PIN. Enter a public GitHub owner/repository in More for on-demand release checks.
 
 ## Implementation and limits

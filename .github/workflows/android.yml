@@ -19,8 +19,8 @@ jobs:
           name: BusinessPocket
           path: BusinessPocket.apk
       - name: Publish BusinessPocket
-        if: github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Publish BusinessPocket 1.0.1'
+        if: github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Publish BusinessPocket 1.1.0'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create v1.0.1 BusinessPocket.apk --target "$GITHUB_SHA" --title "BusinessPocket 1.0.1" --notes "Android 9+. Kotlin, Compose and encrypted offline Room storage. Debug-signed test build. Installs alongside 0.1.0 with separate records. Keep the old app to retain access to its data. No automatic migration or real money transfers. Back up before changing installs."
+          gh release create v1.1.0 BusinessPocket.apk --target "$GITHUB_SHA" --title "BusinessPocket 1.1.0" --notes "A simpler dashboard with interactive sales bars, fixed navigation, searchable products and a separate checkout. Android 9+ debug preview. This installs beside v1.0.1. Export an encrypted backup in the old app and restore it from Backups here. Check your records before removing the old app. Local records only."

@@ -1,6 +1,10 @@
 package io.businesspocket
 
 import androidx.compose.runtime.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.animation.*
+import androidx.activity.compose.BackHandler
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -12,13 +16,13 @@ import androidx.compose.ui.platform.LocalContext
 import org.json.*
 import java.util.*
 
-@Composable fun Ledger(b:JSONObject,page:String,commit:()->Unit,tell:(String)->Unit){
+@Composable fun Ledger(b:JSONObject,page:String,cart:MutableMap<Int,Int>,commit:()->Unit,tell:(String)->Unit,go:(String)->Unit){
  val items=b.getJSONArray("items")
  val events=b.getJSONArray("events")
- val log=events.rows().reversed()
- val stock=items.rows()
+ val log=remember(events){events.rows().reversed()}
+ val stock=remember(items){items.rows()}
  val context=LocalContext.current
- val sales=log.filter{it.optString("type")=="Sale"}
+ val sales=remember(log){log.filter{it.optString("type")=="Sale"}}
  fun balance(jar:String)=log.sumOf{it.optLong(jar)}
  val rate=b.optInt("rate")
  fun post(type:String,label:String,total:Long,extra:JSONObject=JSONObject()){
@@ -26,40 +30,25 @@ import java.util.*
   commit()
  }
  fun attempt(action:()->Unit){try{action()}catch(e:Exception){tell("Check names, quantities and SEK amounts")}}
+ val gap=Arrangement.spacedBy(12.dp)
+ val space=PaddingValues(start=18.dp,end=18.dp,bottom=22.dp,top=4.dp)
  when(page){
  "Home"->{
-  val revenue=sales.sumOf{it.getLong("amount")}
   val paid=log.filter{it.optString("type")=="Supplier"}.sumOf{it.getLong("amount")}
-  Surface(wide,shape=RoundedCornerShape(26.dp),color=Color(0xff103f40),contentColor=Color.White){
-   Column(Modifier.padding(22.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
-    Text("TOTAL SALES   /   "+sales.size,color=mint)
-    Text(money(revenue),style=MaterialTheme.typography.headlineLarge)
-    Text("Gross profit   "+money(revenue-sales.sumOf{it.optLong("cost")}))
-    Text("Supplier payments   "+money(paid))
-    Text("Register after savings   "+money(revenue-paid-balance("Savings")))
-   }
-  }
-  Panel{
-   Text("Sales · last seven days",style=MaterialTheme.typography.titleLarge)
-   val day=Calendar.getInstance().apply{set(11,0);set(12,0);set(13,0);set(14,0);add(5,-6)}
-   val totals=List(7){
-    val start=day.timeInMillis
-    val name=java.text.SimpleDateFormat("EEE",Locale.US).format(day.time)
-    day.add(5,1)
-    name to sales.filter{it.getLong("time") in start until day.timeInMillis}.sumOf{it.getLong("amount")}
-   }
-   totals.forEach{(dayName,n)->
-    Row(wide,horizontalArrangement=Arrangement.SpaceBetween){Text(dayName);Text(money(n))}
-    LinearProgressIndicator(progress={n.toFloat()/totals.maxOf{it.second}.coerceAtLeast(1)},modifier=wide)
-   }
-  }
-  Text("Activity",style=MaterialTheme.typography.titleLarge)
-  if(log.isEmpty())Text("Add a product in Stock to start selling.")
-  log.forEach{e->Panel{
-   val type=e.getString("type")
-   Text(type+"  #"+e.getInt("id")+"   ·   "+money(e.getLong("amount")),style=MaterialTheme.typography.titleMedium)
-   Text(e.getString("label"))
-   Text(date(e.getLong("time")),style=MaterialTheme.typography.bodySmall)
+  var expanded by remember{mutableIntStateOf(-1)}
+  LazyColumn(Modifier.fillMaxSize(),contentPadding=space,verticalArrangement=gap){
+   item{Column(verticalArrangement=gap){Summary(sales,paid,balance("Savings"),go)}}
+   item{Heading("Activity")}
+   if(log.isEmpty())item{Panel{
+    Text("Your sales and payments will appear here.")
+    if(stock.isEmpty())TextButton({go("Stock")}){Text("Add your first product")}
+   }}
+   items(log,key={it.getInt("id")}){e->
+    val type=e.getString("type")
+    val id=e.getInt("id")
+    Fold("$type  #$id   ·   "+money(e.getLong("amount")),date(e.getLong("time"))+
+      (if(type=="Invoice"&&!e.has("paid"))"   ·   Due" else ""),expanded==id,{expanded=if(expanded==id)-1 else id}){
+     Text(e.getString("label"))
    if(type in listOf("Sale","Invoice","Supplier"))OutlinedButton({printBook(context,b,e)}){
     Text(if(type=="Supplier")"Print non-negotiable check / PDF" else "Print / Save PDF")
    }
@@ -72,6 +61,7 @@ import java.util.*
     }
    }
   }}
+  }
  }
  "Stock"->{
   var edit by remember{mutableIntStateOf(-1)}
@@ -79,8 +69,18 @@ import java.util.*
   var count by remember{mutableStateOf("")}
   var price by remember{mutableStateOf("")}
   var cost by remember{mutableStateOf("")}
-  Panel{
-   Text(if(edit<0)"New product" else "Edit product",style=MaterialTheme.typography.titleLarge)
+  var editing by remember{mutableStateOf(false)}
+  var query by remember{mutableStateOf("")}
+  BackHandler(editing){editing=false}
+  LazyColumn(Modifier.fillMaxSize(),contentPadding=space,verticalArrangement=gap){
+   item{
+    if(!editing)Action("＋  Add product"){edit=-1;name="";price="";count="";cost="";editing=true}
+    AnimatedVisibility(editing){
+     Panel{
+      Row(wide,horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
+       Heading(if(edit<0)"New product" else "Edit product")
+       TextButton({editing=false}){Text("Cancel")}
+      }
    Field("Product",name){name=it}
    Field("Units on hand",count){count=it}
    Field("Unit cost · SEK",cost){cost=it}
@@ -89,45 +89,83 @@ import java.util.*
     require(name.isNotBlank()&&count.toInt() in 0..100000&&cents(price)>0)
     val x=JSONObject().put("name",name).put("count",count.toInt()).put("price",cents(price)).put("cost",cents(cost))
     if(edit<0)items.put(x) else items.put(edit,x)
-    commit();edit=-1;name="";price="";cost="";count=""
+    if(edit>=0)cart.remove(edit)
+    commit();editing=false;edit=-1;name="";price="";cost="";count=""
    }}
+     }
+    }
+   }
+   if(!editing){
+    if(stock.size>5)item{Field("Search products",query){query=it}}
+    if(stock.isEmpty())item{Note("Add a product to start taking sales.")}
+    items(stock.indices.filter{stock[it].getString("name").contains(query,true)}){i->
+     val x=stock[i]
+     Product(x,{
+      edit=i;name=x.getString("name");count=x.getInt("count").toString()
+      price=(x.getLong("price")/100.0).toString();cost=(x.getLong("cost")/100.0).toString();editing=true
+     }){Text("Edit",color=colors.primary)}
+    }
+   }
   }
-  stock.forEachIndexed{i,x->Panel{
-   Text(x.getString("name")+" · "+x.getInt("count")+" left")
-   Text(money(x.getLong("price")))
-   TextButton({edit=i;name=x.getString("name");count=x.getString("count");price=(x.getLong("price")/100.0).toString();cost=(x.getLong("cost")/100.0).toString()}){Text("Edit / restock")}
-  }}
  }
  "Sell"->{
   var mode by remember{mutableStateOf("Sale")}
-  Row{listOf("Sale","Invoice","Supplier").forEach{FilterChip(mode==it,{mode=it},{Text(it)})}}
-  key(mode){
-   val cart=remember{mutableStateMapOf<Int,Int>()}
+  var checkout by remember{mutableStateOf(false)}
+  var query by remember{mutableStateOf("")}
+  BackHandler(checkout){checkout=false}
+  Column(Modifier.fillMaxSize().padding(horizontal=18.dp),verticalArrangement=gap){
+   Row(wide,horizontalArrangement=Arrangement.spacedBy(6.dp)){
+    listOf("Sale","Invoice","Supplier").forEach{m->FilterChip(mode==m,{mode=m;checkout=false},{Text(m)})}
+   }
+   key(mode){
    var party by remember{mutableStateOf("")}
    var cash by remember{mutableStateOf("")}
    var sig by remember{mutableStateOf("")}
    val supplier=mode=="Supplier"
-   if(!supplier){
-    if(stock.isEmpty())Text("Create your first product in Stock.")
-    stock.forEachIndexed{i,x->Panel{
-     val q=cart[i]?:0
-     Text(x.getString("name")+" · "+money(x.getLong("price")))
-     Row(verticalAlignment=Alignment.CenterVertically){
-      OutlinedButton({cart[i]=q-1},enabled=q>0){Text("−")}
-      Text("  $q / "+x.getInt("count")+"  ")
-      OutlinedButton({cart[i]=q+1},enabled=q<x.getInt("count")){Text("+")}
-     }
-    }}
-   }
-   val lines=cart.filterValues{it>0}
+   val lines=if(supplier)emptyMap() else cart.filterValues{it>0}
    fun sum(field:String)=lines.entries.sumOf{(i,q)->stock[i].getLong(field)*q}
    val total=sum("price")
-   Panel{
-    if(!supplier)Text("Total  "+money(total),style=MaterialTheme.typography.titleLarge)
+   var signing by remember{mutableStateOf(false)}
+   AnimatedContent(checkout||supplier,modifier=Modifier.weight(1f),label="Checkout"){review->
+    if(!review){
+     Column(Modifier.fillMaxSize(),verticalArrangement=gap){
+      if(stock.size>5)Field("Find a product",query){query=it}
+      if(stock.isEmpty())Action("Add a product first"){go("Stock")}
+      LazyColumn(Modifier.weight(1f),verticalArrangement=gap){
+       items(stock.indices.filter{stock[it].getString("name").contains(query,true)}){i->
+        val x=stock[i]
+        val q=cart[i]?:0
+        fun add(){if(q<x.getInt("count"))cart[i]=q+1}
+        Product(x,::add){
+         AnimatedVisibility(q>0){
+          Row(verticalAlignment=Alignment.CenterVertically){
+           TextButton({cart[i]=q-1},Modifier.width(48.dp)){Text("−",fontSize=22.sp)}
+           AnimatedContent(q,label="Quantity"){Text(it.toString())}
+          }
+         }
+         FilledTonalButton(::add,Modifier.size(48.dp),enabled=q<x.getInt("count"),contentPadding=PaddingValues(0.dp)){Text("+",fontSize=22.sp)}
+        }
+       }
+      }
+      AnimatedVisibility(total>0){
+       Button({checkout=true},wide.padding(bottom=10.dp).heightIn(min=54.dp)){
+        Text("Review "+lines.values.sum()+"  ·  "+money(total))
+       }
+      }
+     }
+    }else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom=18.dp),verticalArrangement=gap){
+     Panel{
+      if(!supplier){
+       TextButton({checkout=false}){Text("‹  Edit basket")}
+       lines.forEach{(i,q)->Text("$q × "+stock[i].getString("name")+"   "+money(q*stock[i].getLong("price")))}
+       HorizontalDivider()
+       Heading("Total   "+money(total))
+      }else Heading("Supplier payment")
     if(mode!="Sale")Field(if(supplier)"Supplier" else "Bill to · due on receipt",party){party=it}
     if(mode!="Invoice")Field(if(supplier)"Amount paid · SEK" else "Cash received · blank for exact",cash){cash=it}
     if(mode=="Sale"&&cash.isNotBlank())runCatching{money(cents(cash)-total)}.getOrNull()?.let{Text("Change   $it")}
-    Signature(sig){sig=it}
+    TextButton({signing=!signing}){Text(if(signing)"Hide signature" else if(sig.isBlank())"＋  Add signature" else "Edit signature")}
+    AnimatedVisibility(signing){Column{Signature(sig){sig=it}}}
     Action(when(mode){"Invoice"->"Issue invoice & deduct stock";"Supplier"->"Record payment & create check";else->"Complete sale"}){
      attempt{
       val n=if(supplier)cents(cash) else total
@@ -138,22 +176,27 @@ import java.util.*
       if(mode=="Sale")data.put("Savings",n*rate/100)
       lines.forEach{(i,q)->stock[i].put("count",stock[i].getInt("count")-q)}
       post(mode,(party+"\n"+label).trim(),n,data)
-      cart.clear();party="";cash="";sig="";tell("Saved · print from Home")
+      if(!supplier)cart.clear();party="";cash="";sig="";checkout=false;signing=false;go("Home");tell("Saved in Activity")
      }
     }
    }
   }
  }
- "Jars"->{
-  Panel{
-   var pct by remember{mutableStateOf(rate.toString())}
-   Field("Save from each paid sale · %",pct){pct=it}
-   Action("Apply percentage"){if(pct.toIntOrNull() in 0..100){b.put("rate",pct.toInt());commit();tell("Savings rate updated")}else tell("Enter 0 to 100")}
   }
-  listOf("Savings","Tips").forEach{jar->Panel{
-   val n=balance(jar)
-   Text(jar+"   "+money(n),style=MaterialTheme.typography.titleLarge)
-   Jar(n,jar=="Tips")
+  }
+ }
+ "Jars"->{
+  var selected by remember{mutableStateOf("Savings")}
+  Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(space),verticalArrangement=gap){
+   Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+    listOf("Savings","Tips").forEach{jar->FilterChip(selected==jar,{selected=jar},{Text(jar)})}
+   }
+   Crossfade(selected,label="Jar"){jar->
+    Column(verticalArrangement=gap){
+     val n=balance(jar)
+     Panel{
+      Text(money(n),style=MaterialTheme.typography.headlineMedium)
+      Jar(n,jar=="Tips")
    var amount by remember{mutableStateOf("")}
    Field("Amount · SEK",amount){amount=it}
    Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
@@ -165,7 +208,30 @@ import java.util.*
      }
     }}){Text(if(sign>0)"Deposit" else "Withdraw")}}
    }
-  }}
+     }
+     if(jar=="Savings"){
+      var open by remember{mutableStateOf(false)}
+      Fold("Automatic savings","$rate% of each paid sale",open,{open=!open}){
+       var pct by remember{mutableStateOf(rate.toString())}
+       Field("Percentage",pct){pct=it}
+       Action("Apply"){if(pct.toIntOrNull() in 0..100){b.put("rate",pct.toInt());commit();open=false}else tell("Enter 0 to 100")}
+      }
+     }
+    }
+   }
+  }
  }
+ }
+}
+
+@Composable private fun Product(x:JSONObject,tap:()->Unit,actions:@Composable RowScope.()->Unit){
+ Surface(onClick=tap,shape=RoundedCornerShape(18.dp),color=colors.surfaceContainer,modifier=wide){
+  Row(Modifier.padding(14.dp),verticalAlignment=Alignment.CenterVertically){
+   Column(Modifier.weight(1f)){
+    Text(x.getString("name"),maxLines=2,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.titleMedium)
+    Note(money(x.getLong("price"))+"  ·  "+x.getInt("count")+" left")
+   }
+   actions()
+  }
  }
 }
