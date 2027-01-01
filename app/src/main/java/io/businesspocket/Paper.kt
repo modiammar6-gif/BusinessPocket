@@ -74,6 +74,10 @@ internal class Receipt(b:JSONObject,private val e:JSONObject,check:Boolean=false
  }
  val rows=buildList<ReceiptRow>{
   if(products!=null){
+   if(supplier){
+    wrap("Paid to · "+e.getString("label"),490f,12f).forEach{add(ReceiptRow(it))}
+    if(e.optString("memo").isNotBlank())wrap(e.getString("memo"),490f,12f).forEach{add(ReceiptRow(it))}
+   }
    for(x in products.rows()){
     val q=x.getInt("qty")
     val price=x.getLong("unit")
@@ -114,7 +118,7 @@ internal class Receipt(b:JSONObject,private val e:JSONObject,check:Boolean=false
   text(date(e.getLong("time")),42f,135f,11f,muted)
   text(if(supplier)"OUTGOING  /  SEK" else if(archive)"INVOICE  /  SEK" else "CASH  /  SEK",553f,135f,11f,green,true,true)
   rule(151f)
-  text(if(supplier)"PAID TO" else if(products==null)"DETAILS" else "ITEM",42f,178f,10f,muted,true)
+  text(if(supplier&&products!=null)"RECEIVED" else if(supplier)"PAID TO" else if(products==null)"DETAILS" else "ITEM",42f,178f,10f,muted,true)
   if(products!=null){
    text("QTY",273f,178f,10f,muted,true,true)
    text("UNIT PRICE",401f,178f,10f,muted,true,true)
@@ -122,7 +126,7 @@ internal class Receipt(b:JSONObject,private val e:JSONObject,check:Boolean=false
   }
   var y=207f
   pages[index].forEach{r->
-   text(r.label,42f,y,12f,ink,supplier,max=if(products==null)500f else 188f)
+   text(r.label,42f,y,12f,ink,supplier,max=if(r.qty.isEmpty())500f else 188f)
    text(r.qty,273f,y,right=true,max=39f)
    text(r.price,401f,y,right=true,max=120f)
    text(r.amount,553f,y,bold=true,right=true,max=145f)

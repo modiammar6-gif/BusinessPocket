@@ -38,7 +38,7 @@ import java.util.*
   var search by remember{mutableStateOf(false)}
   var query by remember{mutableStateOf("")}
   val filtered=remember(log,query){log.filter{
-   (it.getString("type")+" #"+it.getInt("id")+" "+it.getString("label")+" "+it.optString("memo")+" "+money(it.getLong("amount"))).contains(query.trim(),true)
+   (it.getString("type")+" #"+it.getInt("id")+" "+it.getString("label")+" "+it.optString("memo")+" "+it.optJSONArray("products")?.rows()?.joinToString(" "){x->x.getString("name")}.orEmpty()+" "+money(it.getLong("amount"))).contains(query.trim(),true)
   }}
   var expanded by remember{mutableIntStateOf(-1)}
   LazyColumn(Modifier.fillMaxSize(),contentPadding=space,verticalArrangement=gap){
@@ -58,9 +58,12 @@ import java.util.*
    items(filtered,key={it.getInt("id")}){e->
     val type=e.getString("type")
     val id=e.getInt("id")
-    Fold("$type  #$id   ·   "+money(e.getLong("amount")),date(e.getLong("time"))+
+    Fold(if(type=="Stock removal")"Stock removal  #$id" else "$type  #$id   ·   "+money(e.getLong("amount")),date(e.getLong("time"))+
       (if(type=="Invoice"&&!e.has("paid"))"   ·   Due" else ""),expanded==id,{expanded=if(expanded==id)-1 else id}){
      Text(e.getString("label"))
+     if(type=="Supplier")e.optJSONArray("products")?.rows()?.forEach{x->
+      Note("+"+x.getInt("qty")+" × "+x.getString("name")+" · "+money(x.getLong("unit"))+" each")
+     }
    if(type in listOf("Sale","Invoice","Supplier"))OutlinedButton({printBook(context,b,e)}){
     Text(if(type=="Invoice")"Print archived invoice" else "Print receipt / Save PDF")
    }
@@ -80,6 +83,30 @@ import java.util.*
   }
  }
  "Stock"->{
+  var taking by remember{mutableIntStateOf(-1)}
+  if(taking in stock.indices)StockAction(stock[taking],{taking=-1}){q,sale,reason->
+   val i=taking
+   val x=stock[i]
+   val name=x.getString("name")
+   val price=x.getLong("price")
+   val amount=q*price
+   val left=x.getInt("count")-q
+   if(left>=0){
+    x.put("count",left)
+    if((cart[i]?:0)>left)cart[i]=left
+    if(sale){
+     val row=JSONObject().put("name",name).put("qty",q).put("unit",price)
+     val details=JSONObject().put("products",JSONArray().put(row)).put("cost",x.getLong("cost")*q)
+      .put("tendered",amount).put("Savings",amount*rate/100)
+     post("Sale","$q × $name @ "+money(price),amount,details)
+     tell("Sale recorded · receipt in Activity")
+    }else{
+     post("Stock removal","$q × $name"+if(reason.isEmpty())"" else " · $reason",0L,JSONObject().put("qty",q))
+     tell("Removed $q · no sale recorded")
+    }
+   }
+   taking=-1
+  }
   var lowOnly by remember{mutableStateOf(false)}
   var edit by remember{mutableIntStateOf(-1)}
   var name by remember{mutableStateOf("")}
@@ -130,7 +157,10 @@ import java.util.*
      Product(x,{
       edit=i;name=x.getString("name");count=x.getInt("count").toString()
       price=(x.getLong("price")/100.0).toString();cost=(x.getLong("cost")/100.0).toString();editing=true
-     }){Text("Edit",color=colors.primary)}
+     }){
+      Text("Edit",color=colors.primary)
+      TextButton({taking=i},enabled=x.getInt("count")>0){Text("Take out")}
+     }
     }
    }
   }
@@ -145,6 +175,8 @@ import java.util.*
     listOf("Sale","Supplier").forEach{m->FilterChip(mode==m,{mode=m;checkout=false},{Text(m)})}
    }
    key(mode){
+   val delivery=remember{mutableStateListOf<Delivery>()}
+   var paymentOnly by remember{mutableStateOf(false)}
    var memo by remember{mutableStateOf("")}
    var party by remember{mutableStateOf("")}
    var cash by remember{mutableStateOf("")}
@@ -191,9 +223,14 @@ import java.util.*
       }else Heading("Supplier payment")
     if(supplier){
      Field("Supplier name",party){party=it}
+     Row(verticalAlignment=Alignment.CenterVertically){
+      Checkbox(paymentOnly,{paymentOnly=it},enabled=delivery.isEmpty())
+      Text("Payment only · no stock received")
+     }
+     if(!paymentOnly)DeliveryEditor(stock,delivery)
      Field("Payment for · optional",memo){memo=it}
     }
-    Field(if(supplier)"Amount paid · SEK" else "Cash received · blank for exact",cash){cash=it}
+    if(!supplier||paymentOnly)Field(if(supplier)"Amount paid · SEK" else "Cash received · blank for exact",cash){cash=it}
     if(!supplier&&cash.isNotBlank()){
      val change=runCatching{cents(cash)-total}.getOrNull()
      if(change==null)Text("Enter a valid SEK amount",color=colors.error)
@@ -202,14 +239,19 @@ import java.util.*
     }
     TextButton({signing=!signing}){Text(if(signing)"Hide signature" else if(sig.isBlank())"＋  Add signature" else "Edit signature")}
     AnimatedVisibility(signing){Column{Signature(sig){sig=it}}}
-    Action(if(supplier)"Record supplier payment" else "Complete sale"){
+    Action(if(!supplier)"Complete sale" else if(paymentOnly)"Record supplier payment" else "Pay & restock"){
+     if(supplier&&party.isBlank()){tell("Enter the supplier name");return@Action}
+     if(supplier&&!paymentOnly&&delivery.isEmpty()){tell("Add received products or select payment only");return@Action}
      attempt{
-      val n=if(supplier)cents(cash) else total
+      val n=when{!supplier->total;paymentOnly->cents(cash);else->delivery.sumOf{it.total}}
       require(n>0&&(mode=="Sale"||party.isNotBlank()))
       if(mode=="Sale"&&cash.isNotBlank())require(cents(cash)>=total)
       val label=lines.entries.joinToString("\n"){(i,q)->"$q × "+stock[i].getString("name")+" @ "+money(stock[i].getLong("price"))}
       val data=JSONObject().put("cost",sum("cost")).put("signature",sig)
-      if(supplier)data.put("memo",memo.trim()) else {
+      if(supplier){
+       data.put("memo",memo.trim())
+       if(!paymentOnly)data.put("products",receive(items,delivery))
+      }else {
        val products=org.json.JSONArray()
        lines.forEach{(i,q)->
         val x=stock[i]
@@ -220,7 +262,7 @@ import java.util.*
       }
       lines.forEach{(i,q)->stock[i].put("count",stock[i].getInt("count")-q)}
       post(mode,(party+"\n"+label).trim(),n,data)
-      if(!supplier)cart.clear();memo="";party="";cash="";sig="";checkout=false;signing=false;go("Home");tell("Saved in Activity")
+      if(!supplier)cart.clear();delivery.clear();memo="";party="";cash="";sig="";checkout=false;signing=false;go("Home");tell("Saved in Activity")
      }
     }
    }

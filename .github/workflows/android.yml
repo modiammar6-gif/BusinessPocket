@@ -19,8 +19,8 @@ jobs:
           name: BusinessPocket
           path: BusinessPocket.apk
       - name: Publish BusinessPocket
-        if: github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Publish BusinessPocket 1.3.0'
+        if: github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Publish BusinessPocket 1.4.0'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create v1.3.0 BusinessPocket.apk --target "$GITHUB_SHA" --title "BusinessPocket 1.3.0" --notes "Interactive 3D savings and tip jars, goal tracking, movement history, searchable receipts, stock alerts and clearer cash checkout. Android 9+ debug preview. Export an encrypted backup from your existing installation, then restore it from Backups in the new app. Verify your records before removing the old version."
+          gh release create v1.4.0 BusinessPocket.apk --target "$GITHUB_SHA" --title "BusinessPocket 1.4.0" --notes "Receive supplier deliveries, create products and print itemized supplier receipts. Stock now offers Quick sale and Remove without sale. Includes 3D savings and tip jars. Android 9+ debug preview installs separately. Export an encrypted backup in the old app and restore in Backups before removing it. Local records only."

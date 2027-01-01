@@ -38,7 +38,7 @@ val mint=Color(0xff66eac1)
 @Composable fun Field(label:String,v:String,secret:Boolean=false,change:(String)->Unit){
  OutlinedTextField(v,{if(it.length<=80)change(it)},wide,label={Text(label)},singleLine=true,
  visualTransformation=if(secret)PasswordVisualTransformation() else VisualTransformation.None,
- keyboardOptions=KeyboardOptions(keyboardType=if(secret)KeyboardType.Password else if(label.contains("SEK"))KeyboardType.Decimal else if(label=="Percentage"||label=="Units on hand")KeyboardType.Number else KeyboardType.Text))
+ keyboardOptions=KeyboardOptions(keyboardType=if(secret)KeyboardType.Password else if(label.contains("SEK"))KeyboardType.Decimal else if(label=="Percentage"||label=="Units on hand"||label=="Quantity"||label=="Units received")KeyboardType.Number else KeyboardType.Text))
 }
 @Composable fun Panel(body:@Composable ColumnScope.()->Unit){
  Surface(wide,shape=RoundedCornerShape(20.dp),color=MaterialTheme.colorScheme.surfaceContainer){
@@ -178,14 +178,14 @@ class MainActivity:ComponentActivity(){
             Action("Restore backup"){confirm=true}
             if(confirm)AlertDialog(onDismissRequest={confirm=false},title={Text("Replace all local books and PIN?")},confirmButton={TextButton({confirm=false;load.launch(arrayOf("*/*"))}){Text("Choose backup")}})
            }
-           if(b!=null)Fold("Updates","BusinessPocket 1.3.0",section=="Updates",{toggle("Updates")}){
+           if(b!=null)Fold("Updates","BusinessPocket 1.4.0",section=="Updates",{toggle("Updates")}){
             var repo by remember{mutableStateOf(root.optString("repo","modiammar6-gif/BusinessPocket"))}
             Field("GitHub owner/repository",repo){repo=it}
             Action("Check for updates"){
              if(repo.matches(Regex("[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+")))runJob{
               root.put("repo",repo);persist(root.toString())
               val tag=withContext(Dispatchers.IO){JSONObject(URL("https://api.github.com/repos/$repo/releases/latest").readText()).getString("tag_name")}
-              tell("Installed 1.3.0 · Latest $tag")
+              tell("Installed 1.4.0 · Latest $tag")
              }else tell("Enter owner/repository")
             }
             if(repo.isNotBlank())Action("View releases"){startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/"+repo+"/releases")))}

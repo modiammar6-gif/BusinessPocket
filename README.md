@@ -10,7 +10,7 @@ The CI signing key was temporary. This preview has its own app ID so both versio
 
 Use JDK 17, Android SDK 35 and Build Tools 34.0.0. Set ANDROID_HOME or configure sdk.dir in local.properties. Run `bash gradlew testDebugUnitTest assembleDebug`. The test APK is under app/build/outputs/apk/debug. Use Android Studio's signed APK workflow with your own key for distribution. Keep signing keys outside Git.
 
-This independent build uses io.businesspocket.mobile and version 1.3.0 (5). Before updating another installation, verify its package ID, signing certificate, version code and database migration needs. Do not uninstall a previous app without exporting its data.
+This independent build uses io.businesspocket.inventory and version 1.4.0 (6). Before updating another installation, verify its package ID, signing certificate, version code and database migration needs. Do not uninstall a previous app without exporting its data.
 
 ## Use
 
@@ -29,6 +29,12 @@ Room stores an AES-GCM encrypted snapshot in chunks. The key is held by Android 
 Open Jars and select Savings or Tips. Drag across the glass to change the camera angle. Tap to shake. Each jar has its own optional goal, amount shortcuts and history of the last five movements. Automatic savings are credited when a sale is paid. A withdrawal cannot exceed the selected balance.
 
 The renderer projects 3D glass surfaces and rotating coin cylinders onto Android Canvas. Physics runs in fixed steps with gravity and simplified contacts. Coin counts illustrate progress and cap at 96. Exact balances are stored in öre. Jar rendering and physics do not modify financial records.
+
+## Deliveries and stock movements
+
+In Sell → Supplier, enter the supplier and choose Add received product. Select a product or create one with a selling price. Enter the quantity and cost per unit. You can edit or remove lines before confirming. The payment equals the delivery total. The app records the payment and updated stock together. No funds are transferred. Restocking uses weighted-average unit cost rounded to the nearest öre. For expenses without a delivery choose Payment only.
+
+In Stock → Take out, choose Quick sale to record an exact cash sale at the listed price, including profit, savings and a receipt. Choose Remove without sale for damage, samples or personal use. This logs the quantity and optional reason without changing sales, cash or savings. Both actions show remaining stock before confirmation.
 
 ## Finding records
 
