@@ -2,7 +2,7 @@
 
 Offline Kotlin / Jetpack Compose bookkeeping for Android 9 and newer. MIT licensed. No ads or subscriptions.
 
-## Moving from 1.0.1 or 1.1.0
+## Moving from an earlier preview
 
 The CI signing key was temporary. This preview has its own app ID so both versions can stay installed. In the old version open More, choose a backup password and export. Install the new APK from GitHub Releases. Open Backups on the welcome screen, enter the same password and restore the file. Verify the records before removing any app. The old PIN is restored too.
 
@@ -10,7 +10,7 @@ The CI signing key was temporary. This preview has its own app ID so both versio
 
 Use JDK 17, Android SDK 35 and Build Tools 34.0.0. Set ANDROID_HOME or configure sdk.dir in local.properties. Run `bash gradlew testDebugUnitTest assembleDebug`. The test APK is under app/build/outputs/apk/debug. Use Android Studio's signed APK workflow with your own key for distribution. Keep signing keys outside Git.
 
-This independent build uses io.businesspocket.receipts and version 1.2.0 (4). Before updating another installation, verify its package ID, signing certificate, version code and database migration needs. Do not uninstall a previous app without exporting its data.
+This independent build uses io.businesspocket.mobile and version 1.3.0 (5). Before updating another installation, verify its package ID, signing certificate, version code and database migration needs. Do not uninstall a previous app without exporting its data.
 
 ## Use
 
@@ -24,7 +24,15 @@ This independent build uses io.businesspocket.receipts and version 1.2.0 (4). Be
 
 Room stores an AES-GCM encrypted snapshot in chunks. The key is held by Android Keystore. PIN and biometric checks gate the UI. Backup encryption uses a separate PBKDF2-HMAC-SHA256 derived key. Each write serializes all books and signatures, intended for modest volumes. The app does not sync. Only manual update checks and release links need network access.
 
-Jar coins use three coordinates, gravity, damped floor and wall impacts and simplified layered collisions. Compose Canvas projects them onto the screen. Tap to shake. Counts are illustrative, with exact balances in öre.
+## Jars
+
+Open Jars and select Savings or Tips. Drag across the glass to change the camera angle. Tap to shake. Each jar has its own optional goal, amount shortcuts and history of the last five movements. Automatic savings are credited when a sale is paid. A withdrawal cannot exceed the selected balance.
+
+The renderer projects 3D glass surfaces and rotating coin cylinders onto Android Canvas. Physics runs in fixed steps with gravity and simplified contacts. Coin counts illustrate progress and cap at 96. Exact balances are stored in öre. Jar rendering and physics do not modify financial records.
+
+## Finding records
+
+Search Activity by receipt number, product, amount, supplier or payment note. In Stock, tap the low-stock filter to see products with three units or fewer. Inventory value uses cost, not the retail price.
 
 ## Device checks before deployment
 

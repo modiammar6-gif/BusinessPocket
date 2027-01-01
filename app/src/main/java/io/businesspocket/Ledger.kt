@@ -35,15 +35,27 @@ import java.util.*
  when(page){
  "Home"->{
   val paid=log.filter{it.optString("type")=="Supplier"}.sumOf{it.getLong("amount")}
+  var search by remember{mutableStateOf(false)}
+  var query by remember{mutableStateOf("")}
+  val filtered=remember(log,query){log.filter{
+   (it.getString("type")+" #"+it.getInt("id")+" "+it.getString("label")+" "+it.optString("memo")+" "+money(it.getLong("amount"))).contains(query.trim(),true)
+  }}
   var expanded by remember{mutableIntStateOf(-1)}
   LazyColumn(Modifier.fillMaxSize(),contentPadding=space,verticalArrangement=gap){
    item{Column(verticalArrangement=gap){Summary(sales,paid,balance("Savings"),go)}}
-   item{Heading("Activity")}
+   item{
+    Row(wide,verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
+     Heading("Activity")
+     if(log.isNotEmpty())TextButton({search=!search;query=""}){Text(if(search)"Close" else "Search")}
+    }
+    AnimatedVisibility(search){Field("Receipt, product or supplier",query){query=it}}
+   }
+   if(filtered.isEmpty()&&log.isNotEmpty())item{Note("No matching records")}
    if(log.isEmpty())item{Panel{
     Text("Your sales and payments will appear here.")
     if(stock.isEmpty())TextButton({go("Stock")}){Text("Add your first product")}
    }}
-   items(log,key={it.getInt("id")}){e->
+   items(filtered,key={it.getInt("id")}){e->
     val type=e.getString("type")
     val id=e.getInt("id")
     Fold("$type  #$id   ·   "+money(e.getLong("amount")),date(e.getLong("time"))+
@@ -68,6 +80,7 @@ import java.util.*
   }
  }
  "Stock"->{
+  var lowOnly by remember{mutableStateOf(false)}
   var edit by remember{mutableIntStateOf(-1)}
   var name by remember{mutableStateOf("")}
   var count by remember{mutableStateOf("")}
@@ -100,9 +113,19 @@ import java.util.*
     }
    }
    if(!editing){
+    if(stock.isNotEmpty())item{
+     val low=stock.count{it.getInt("count")<=3}
+     Row(wide,verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
+      Column(Modifier.weight(1f)){
+       Note("Inventory at cost")
+       Heading(money(stock.sumOf{it.getLong("cost")*it.getInt("count")}))
+      }
+      FilterChip(lowOnly,{lowOnly=!lowOnly},{Text("≤ 3 left · $low")})
+     }
+    }
     if(stock.size>5)item{Field("Search products",query){query=it}}
     if(stock.isEmpty())item{Note("Add a product to start taking sales.")}
-    items(stock.indices.filter{stock[it].getString("name").contains(query,true)}){i->
+    items(stock.indices.filter{(!lowOnly||stock[it].getInt("count")<=3)&&stock[it].getString("name").contains(query,true)}){i->
      val x=stock[i]
      Product(x,{
       edit=i;name=x.getString("name");count=x.getInt("count").toString()
@@ -171,7 +194,12 @@ import java.util.*
      Field("Payment for · optional",memo){memo=it}
     }
     Field(if(supplier)"Amount paid · SEK" else "Cash received · blank for exact",cash){cash=it}
-    if(mode=="Sale"&&cash.isNotBlank())runCatching{money(cents(cash)-total)}.getOrNull()?.let{Text("Change   $it")}
+    if(!supplier&&cash.isNotBlank()){
+     val change=runCatching{cents(cash)-total}.getOrNull()
+     if(change==null)Text("Enter a valid SEK amount",color=colors.error)
+     else if(change<0)Text("Still due   "+money(-change),color=colors.error)
+     else Heading("Change   "+money(change))
+    }
     TextButton({signing=!signing}){Text(if(signing)"Hide signature" else if(sig.isBlank())"＋  Add signature" else "Edit signature")}
     AnimatedVisibility(signing){Column{Signature(sig){sig=it}}}
     Action(if(supplier)"Record supplier payment" else "Complete sale"){
@@ -201,41 +229,8 @@ import java.util.*
   }
   }
  }
- "Jars"->{
-  var selected by remember{mutableStateOf("Savings")}
-  Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(space),verticalArrangement=gap){
-   Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-    listOf("Savings","Tips").forEach{jar->FilterChip(selected==jar,{selected=jar},{Text(jar)})}
-   }
-   Crossfade(selected,label="Jar"){jar->
-    Column(verticalArrangement=gap){
-     val n=balance(jar)
-     Panel{
-      Text(money(n),style=MaterialTheme.typography.headlineMedium)
-      Jar(n,jar=="Tips")
-   var amount by remember{mutableStateOf("")}
-   Field("Amount · SEK",amount){amount=it}
-   Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
-    listOf(1,-1).forEach{sign->Button({attempt{
-     val v=cents(amount)
-     require(v>0)
-     if(sign<0&&v>n)tell("Insufficient balance") else{
-      post(jar,if(sign>0)"Deposit" else "Withdrawal",v*sign,JSONObject().put(jar,v*sign));amount=""
-     }
-    }}){Text(if(sign>0)"Deposit" else "Withdraw")}}
-   }
-     }
-     if(jar=="Savings"){
-      var open by remember{mutableStateOf(false)}
-      Fold("Automatic savings","$rate% of each paid sale",open,{open=!open}){
-       var pct by remember{mutableStateOf(rate.toString())}
-       Field("Percentage",pct){pct=it}
-       Action("Apply"){if(pct.toIntOrNull() in 0..100){b.put("rate",pct.toInt());commit();open=false}else tell("Enter 0 to 100")}
-      }
-     }
-    }
-   }
-  }
+ "Jars"->JarPage(b,log,commit,tell){jar,delta->
+  post(jar,if(delta>0)"Deposit" else "Withdrawal",delta,JSONObject().put(jar,delta))
  }
  }
 }

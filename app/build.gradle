@@ -8,11 +8,11 @@ android {
  namespace 'io.businesspocket'
  compileSdk 35
  defaultConfig {
-  applicationId 'io.businesspocket.receipts'
+  applicationId 'io.businesspocket.mobile'
   minSdk 28
   targetSdk 35
-  versionCode 4
-  versionName '1.2.0'
+  versionCode 5
+  versionName '1.3.0'
  }
  buildFeatures { compose true }
  testOptions { unitTests.includeAndroidResources = true }

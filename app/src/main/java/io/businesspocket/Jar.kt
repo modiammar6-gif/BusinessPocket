@@ -1,100 +1,140 @@
 package io.businesspocket
 
-import androidx.compose.runtime.*
-import androidx.compose.foundation.Canvas
+import android.graphics.*
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.ui.*
-import androidx.compose.ui.geometry.*
-import androidx.compose.ui.graphics.*
-import androidx.compose.ui.graphics.drawscope.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import kotlin.math.*
 import kotlin.random.Random
 
-private class Coin(i:Int){
- var x=Random.nextFloat()*90-45
- var z=Random.nextFloat()*90-45
- var y=-i*19f
- var vx=Random.nextFloat()*70-35
- var vz=Random.nextFloat()*70-35
- var vy=0f
- var angle=0f
+// Coordinates in the jar frame. Y points up. Coins settle on their broad faces.
+internal class Token(val id:Int,r:Random){
+ var x=r.nextFloat()*62-31
+ var z=r.nextFloat()*62-31
+ var y=228f
+ var vx=r.nextFloat()*160-80
+ var vz=r.nextFloat()*160-80
+ var vy=-40f
+ var roll=r.nextFloat()*2f
+ var phase=r.nextFloat()*6f
 }
-private fun advance(coins:List<Coin>,dt:Float){
- coins.forEachIndexed{i,a->
-  a.vy+=850*dt
-  a.y+=a.vy*dt;a.x+=a.vx*dt;a.z+=a.vz*dt
-  a.angle+=a.vy*dt*.04f
-  for(j in 0 until i){
-   val b=coins[j]
-   val dx=a.x-b.x;val dz=a.z-b.z;val dy=a.y-b.y
-   if(abs(dy)<8&&dx*dx+dz*dz<28*28){
-    val s=if(dy>0)1 else -1
-    val correction=(8-abs(dy))*s*.5f
-    a.y+=correction;b.y-=correction
-    val impulse=max(0f,(b.vy-a.vy)*s)*.64f*s
-    a.vy+=impulse;b.vy-=impulse
-    a.vx*=.96f;a.vz*=.96f
-   }
-  }
-  val r=hypot(a.x,a.z)
-  if(r>70){
-   val nx=a.x/r;val nz=a.z/r
-   a.x=70*nx;a.z=70*nz
-   val impulse=1.6f*max(0f,a.vx*nx+a.vz*nz)
-   a.vx-=impulse*nx;a.vz-=impulse*nz
-  }
-  if(a.y>190){a.y=190f;a.vy=-abs(a.vy)*.39f;a.vx*=.85f;a.vz*=.85f}
- }
-}
-@Composable fun Jar(amount:Long,tips:Boolean){
- val coins=remember{mutableListOf<Coin>()}
- var tick by remember{mutableIntStateOf(0)}
- var shake by remember{mutableIntStateOf(0)}
- LaunchedEffect(amount,shake){
-  val count=if(amount==0L)0 else (1+ln(1+amount/100.0)*6).toInt().coerceIn(1,65)
+internal class Hopper{
+ private val random=Random(76)
+ val coins=mutableListOf<Token>()
+ var yaw=.28f
+ var pitch=.31f
+ var spin=0f
+ private var carry=0f
+ fun resize(count:Int){
   while(coins.size>count)coins.removeAt(coins.lastIndex)
-  repeat(count-coins.size){coins.add(Coin(it))}
-  if(shake>0)coins.forEach{it.vy=-Random.nextFloat()*410;it.vx=Random.nextFloat()*300-150;it.vz=Random.nextFloat()*300-150}
-  var prev=withFrameNanos{it}
-  var elapsed=0f
-  while(elapsed<5&&coins.isNotEmpty()){
-   val now=withFrameNanos{it}
-   val dt=((now-prev)/1e9f).coerceAtMost(.04f)
-   prev=now;elapsed+=dt
-   repeat(6){advance(coins,dt/6)}
-   tick++
-  }
+  val start=coins.size
+  while(coins.size<count)coins.add(Token(coins.size,random).apply{y+=12*(id-start)})
  }
- Canvas(wide.height(248.dp).pointerInput(Unit){detectTapGestures{shake++}}){
-  tick
-  val k=min(size.width/210,size.height/240)
-  translate(size.width/2,12*k){scale(k,k,Offset.Zero){
-   val edge=Color(0xff6db6bc)
-   val shine=Color.White.copy(.65f)
-   val glass=Brush.horizontalGradient(listOf(edge.copy(.6f),shine,edge.copy(.1f),Color.Transparent,edge.copy(.35f)), -88f,88f)
-   drawOval(Color.Black.copy(.13f),Offset(-90f,186f),Size(180f,32f))
-   drawRoundRect(edge.copy(.16f),Offset(-88f,8f),Size(176f,200f),CornerRadius(34f))
-   drawOval(edge.copy(.4f),Offset(-82f,173f),Size(164f,35f))
-   coins.sortedBy{it.z}.forEach{c->
-    if(c.y>=4){
-     val w=30+c.z*.025f
-     val h=8+abs(sin(c.angle))*min(18f,abs(c.vy)*.06f)
-     val pos=Offset(c.x-w/2,c.y-c.z*(-.17f)-h/2)
-     val gold=if(tips)Color(0xffef9161) else Color(0xffffc23d)
-     drawOval(Color(0xff925125),pos+Offset(0f,4f),Size(w,h))
-     drawOval(Brush.linearGradient(listOf(Color.White,gold,gold),pos,pos+Offset(w,h)),pos,Size(w,h))
-     drawOval(shine,pos+Offset(3f,1f),Size(w-6,h-2),style=Stroke(1f))
+ fun shake(){
+  for(c in coins){
+   c.vy=160+random.nextFloat()*210
+   c.vx=random.nextFloat()*380-190
+   c.vz=random.nextFloat()*380-190
+   c.roll=.6f
+  }
+  spin=1.6f
+ }
+ fun advance(seconds:Float){
+  carry+=seconds.coerceIn(0f,.05f)
+  val h=1f/120
+  while(carry>=h){
+   carry-=h
+   yaw+=spin*h
+   spin*=.975f
+   for(a in coins){
+    a.vy-=960*h
+    a.x+=a.vx*h;a.y+=a.vy*h;a.z+=a.vz*h
+    if(a.y>16&&abs(a.vy)>60){a.roll+=h*4;a.phase+=h*2}else a.roll*=.83f
+   }
+   repeat(3){
+    for(i in coins.indices){
+     val a=coins[i]
+     for(j in 0 until i){
+      val b=coins[j]
+      val dy=a.y-b.y
+      if(abs(dy)>=7f)continue
+      val dx=a.x-b.x;val dz=a.z-b.z
+      val d2=dx*dx+dz*dz
+      if(d2>=900)continue
+      val d=sqrt(d2).coerceAtLeast(.001f)
+      if(30-d < 7-abs(dy)){
+       val nx=dx/d;val nz=dz/d
+       val shift=(30-d)*.5f
+       a.x+=nx*shift;a.z+=nz*shift;b.x-=nx*shift;b.z-=nz*shift
+       val impulse=max(0f,(b.vx-a.vx)*nx+(b.vz-a.vz)*nz)*.73f
+       a.vx+=nx*impulse;a.vz+=nz*impulse;b.vx-=nx*impulse;b.vz-=nz*impulse
+      }else{
+       val sign=if(dy>0)1f else -1f
+       val shift=(7-abs(dy))*sign*.5f
+       a.y+=shift;b.y-=shift
+       val impulse=max(0f,(b.vy-a.vy)*sign)*.59f*sign
+       a.vy+=impulse;b.vy-=impulse
+       a.vx*=.93f;a.vz*=.93f;b.vx*=.93f;b.vz*=.93f
+      }
+     }
+    }
+    // Pair corrections can move both bodies, so constrain every coin last.
+    for(a in coins){
+     val radius=(65f-((a.y-152)*.7f).coerceIn(0f,20f))
+     val dist=sqrt(a.x*a.x+a.z*a.z)
+     if(dist>radius){
+      val nx=a.x/dist;val nz=a.z/dist
+      a.x=nx*radius;a.z=nz*radius
+      val impulse=1.48f*max(0f,a.vx*nx+a.vz*nz)
+      a.vx-=impulse*nx;a.vz-=impulse*nz
+     }
+     if(a.y<9){a.y=9f;a.vy=abs(a.vy)*.31f;a.vx*=.87f;a.vz*=.87f}
     }
    }
-   drawRoundRect(glass,Offset(-88f,8f),Size(176f,200f),CornerRadius(34f))
-   drawRoundRect(edge,Offset(-88f,8f),Size(176f,200f),CornerRadius(34f),Stroke(2f))
-   drawOval(edge,Offset(-72f,-5f),Size(144f,25f),style=Stroke(6f))
-   drawOval(shine,Offset(-72f,-6f),Size(144f,25f),style=Stroke(2f))
-   drawLine(shine,Offset(-62f,44f),Offset(-62f,116f),5f,StrokeCap.Round)
-  }}
+  }
  }
- androidx.compose.material3.Text("Tap to shake · coins illustrate balance")
+}
+internal fun population(n:Long,goal:Long):Int=when{
+ n<=0->0
+ goal>0->ceil(96.0*n/goal).toInt().coerceIn(1,96)
+ else->(1+ln(1+n/100.0)*9).toInt().coerceIn(1,96)
+}
+
+@Composable fun Jar(amount:Long,tips:Boolean,goal:Long){
+ val model=remember(tips){Hopper()}
+ val renderer=remember(tips){Glass(tips)}
+ var tick by remember{mutableIntStateOf(0)}
+ var wake by remember{mutableIntStateOf(0)}
+ fun shake(){model.shake();wake++}
+ LaunchedEffect(amount,goal,wake){
+  val count=population(amount,goal)
+  if(count==model.coins.size&&count>0&&wake==0)model.coins.last().vy=160f
+  model.resize(count)
+  var last=withFrameNanos{it}
+  var elapsed=0f
+  do{
+   val now=withFrameNanos{it}
+   val dt=((now-last)/1e9f).coerceAtMost(.05f)
+   model.advance(dt);tick++;elapsed+=dt;last=now
+  }while(elapsed<if(count>0)3.5f else 1.4f)
+ }
+ androidx.compose.foundation.Canvas(wide.height(282.dp)
+  .semantics{contentDescription=if(tips)"3D tip jar" else "3D savings jar";onClick("Shake jar"){shake();true}}
+  .pointerInput(model){detectTapGestures{shake()}}
+  .pointerInput(model){detectDragGestures(onDragEnd={wake++}){change,move->
+   change.consume()
+   model.yaw+=move.x*5/size.width
+   model.pitch=(model.pitch-move.y*1.6f/size.height).coerceIn(.08f,.75f)
+   model.spin=(move.x*70/size.width).coerceIn(-3f,3f)
+   tick++
+  }}){
+  tick
+  renderer.draw(drawContext.canvas.nativeCanvas,size.width,size.height,model)
+ }
 }

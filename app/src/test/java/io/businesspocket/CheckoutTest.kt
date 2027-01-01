@@ -41,4 +41,32 @@ class CheckoutTest {
   Assert.assertEquals(2,item.getInt("count"))
   Assert.assertEquals(400,shop.getJSONArray("events").getJSONObject(0).getInt("Savings"))
  }
+ @Test fun jarMovementsRespectBalanceAndGoal(){
+  var raw by mutableStateOf(business("Shop").toString())
+  ui.setContent{
+   val book=remember(raw){JSONObject(raw)}
+   MaterialTheme{
+    Ledger(book,"Jars",remember{mutableStateMapOf()},{raw=book.toString()},{Assert.fail(it)}){}
+   }
+  }
+  fun tap(value:String){ui.onNodeWithText(value).performScrollTo().performClick()}
+  fun confirm(value:String){ui.onAllNodesWithText(value).onLast().performClick()}
+  tap("Deposit")
+  ui.onNodeWithText("100").performClick()
+  confirm("Deposit")
+  ui.onNodeWithText("SEK 100.00").assertExists()
+  tap("Set goal")
+  ui.onNodeWithText("500").performClick()
+  confirm("Save goal")
+  Assert.assertEquals(50000,JSONObject(raw).getInt("SavingsGoal"))
+  tap("Withdraw")
+  ui.onNodeWithText("500").performClick()
+  confirm("Withdraw")
+  ui.onNodeWithText("Available  SEK 100.00").assertExists()
+  ui.onNodeWithText("50").performClick()
+  confirm("Withdraw")
+  val events=JSONObject(raw).getJSONArray("events").rows()
+  Assert.assertEquals(2,events.size)
+  Assert.assertEquals(5000L,events.sumOf{it.getLong("Savings")})
+ }
 }
