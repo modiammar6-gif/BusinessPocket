@@ -1,7 +1,7 @@
 name: Android
 on: [push, workflow_dispatch]
 permissions:
-  contents: read
+  contents: write
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -20,3 +20,11 @@ jobs:
           name: BusinessPocket
           path: build/outputs/apk/debug/*.apk
           if-no-files-found: error
+      - run: pip install playwright && python smoke.py
+      - name: Publish preview
+        if: github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Build BusinessPocket 0.1.0 preview'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp build/outputs/apk/debug/*.apk BusinessPocket.apk
+          gh release create v0.1.0 BusinessPocket.apk --prerelease --title "BusinessPocket 0.1.0 preview" --notes "Debug APK for testing with sample data. Local storage only. Future releases may require uninstalling and losing records. No real money moves."
