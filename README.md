@@ -1,15 +1,27 @@
 # BusinessPocket
 
-Free offline Android register for testing with sample businesses in SEK. MIT licensed. No ads or account. Android 8+ with a current system WebView.
+Offline Kotlin / Jetpack Compose bookkeeping for Android 9 and newer. MIT licensed. No ads or subscriptions.
 
-Add products and existing stock in Stock. Use Sell to record payments received elsewhere. Jars moves funds between wallet and savings. Set a percentage for the first savings jar. Drag across the illustrated jar to rotate the projected coin stack. Each coin represents a fraction of the target.
+## Build
 
-More → Suppliers records purchases on credit and signed payments. Receiving a delivery updates weighted unit costs. Profit estimates subtract cost of goods sold and recorded expenses. Paying down supplier debt and transferring savings do not count as expenses. Print from a transaction using Android Print or Save as PDF.
+Use JDK 17, Android SDK 35 and Build Tools 34.0.0. Set ANDROID_HOME or configure sdk.dir in local.properties. Run `bash gradlew testDebugUnitTest assembleDebug`. The test APK is under app/build/outputs/apk/debug. Use Android Studio's signed APK workflow with your own key for distribution. Keep signing keys outside Git.
 
-## Preview limitations
+This independent build uses io.businesspocket and version 1.0.1 (2). Before updating another installation, verify its package ID, signing certificate, version code and database migration needs. Do not uninstall a previous app without exporting its data.
 
-Internal tracking only. No bank connection, negotiable checks, tax reporting or certified fiscal receipts. Release checks open GitHub in your browser. Local WebView storage is limited and unencrypted, including signature images. Use sample signatures only. Clearing data or uninstalling loses all records. Debug builds may have different signing keys. No backups or migration yet.
+## Use
 
-## Build and test
+1. Create a business. Add products, unit costs, prices and quantities in Stock.
+2. Select a percentage in Jars. In Sell, choose quantities and record cash or issue an invoice. Invoices deduct stock immediately. Payment in Home recognizes revenue and cost and allocates savings once.
+3. Home shows lifetime sales and gross profit (sales less cost of goods sold). Supplier payments reduce register cash independently. Savings deposits transfer from the register. Tips are tracked separately. These are local records, with no transfer of real funds.
+4. Sign in Sell before posting. Open activity in Home to print or choose Save as PDF in Android Print. Supplier checks are non-negotiable records. No bank processing, VAT filing or certified fiscal register functionality.
+5. In More set a PIN before enabling biometric unlock. Export password-encrypted backups regularly and before removing the app. Restore replaces every business and security settings. Keep the password and backed-up PIN. Enter a public GitHub owner/repository in More for on-demand release checks.
 
-Use JDK 17, Android SDK 35 and Gradle 8.9. Run `gradle assembleDebug`. Open src/main/assets/index.html in Chrome to test the interface separately. With Python Playwright and Chrome installed run `python smoke.py`. The app uses a Java WebView host with a local HTML canvas interface. GitHub Actions builds debug APKs on push.
+## Implementation and limits
+
+Room stores an AES-GCM encrypted snapshot in chunks. The key is held by Android Keystore. PIN and biometric checks gate the UI. Backup encryption uses a separate PBKDF2-HMAC-SHA256 derived key. Each write serializes all books and signatures, intended for modest volumes. The app does not sync. Only manual update checks and release links need network access.
+
+Jar coins use three coordinates, gravity, damped floor and wall impacts and simplified layered collisions. Compose Canvas projects them onto the screen. Tap to shake. Counts are illustrative, with exact balances in öre.
+
+## Device checks before deployment
+
+Test a sale, an unpaid invoice followed by payment, switching businesses, a signed multipage PDF, backup restoration on another device, biometric cancellation and PIN fallback. Verify business records after restart and check low-storage behavior.

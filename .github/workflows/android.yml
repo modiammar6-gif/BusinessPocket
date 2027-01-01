@@ -12,19 +12,15 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
-      - run: gradle assembleDebug
+      - run: bash gradlew testDebugUnitTest assembleDebug
+      - run: cp app/build/outputs/apk/debug/app-debug.apk BusinessPocket.apk
       - uses: actions/upload-artifact@v4
         with:
           name: BusinessPocket
-          path: build/outputs/apk/debug/*.apk
-          if-no-files-found: error
-      - run: pip install playwright && python smoke.py
-      - name: Publish preview
-        if: github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Build BusinessPocket 0.1.0 preview'
+          path: BusinessPocket.apk
+      - name: Publish BusinessPocket
+        if: github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Publish BusinessPocket 1.0.1'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp build/outputs/apk/debug/*.apk BusinessPocket.apk
-          gh release create v0.1.0 BusinessPocket.apk --prerelease --title "BusinessPocket 0.1.0 preview" --notes "Debug APK for testing with sample data. Local storage only. Future releases may require uninstalling and losing records. No real money moves."
+          gh release create v1.0.1 BusinessPocket.apk --target "$GITHUB_SHA" --title "BusinessPocket 1.0.1" --notes "Android 9+. Kotlin, Compose and encrypted offline Room storage. Debug-signed test build. Installs alongside 0.1.0 with separate records. Keep the old app to retain access to its data. No automatic migration or real money transfers. Back up before changing installs."
