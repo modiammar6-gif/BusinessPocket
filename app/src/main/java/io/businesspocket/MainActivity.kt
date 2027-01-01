@@ -178,14 +178,14 @@ class MainActivity:ComponentActivity(){
             Action("Restore backup"){confirm=true}
             if(confirm)AlertDialog(onDismissRequest={confirm=false},title={Text("Replace all local books and PIN?")},confirmButton={TextButton({confirm=false;load.launch(arrayOf("*/*"))}){Text("Choose backup")}})
            }
-           if(b!=null)Fold("Updates","BusinessPocket 1.1.0",section=="Updates",{toggle("Updates")}){
+           if(b!=null)Fold("Updates","BusinessPocket 1.2.0",section=="Updates",{toggle("Updates")}){
             var repo by remember{mutableStateOf(root.optString("repo","modiammar6-gif/BusinessPocket"))}
             Field("GitHub owner/repository",repo){repo=it}
             Action("Check for updates"){
              if(repo.matches(Regex("[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+")))runJob{
               root.put("repo",repo);persist(root.toString())
               val tag=withContext(Dispatchers.IO){JSONObject(URL("https://api.github.com/repos/$repo/releases/latest").readText()).getString("tag_name")}
-              tell("Installed 1.1.0 · Latest $tag")
+              tell("Installed 1.2.0 · Latest $tag")
              }else tell("Enter owner/repository")
             }
             if(repo.isNotBlank())Action("View releases"){startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/"+repo+"/releases")))}

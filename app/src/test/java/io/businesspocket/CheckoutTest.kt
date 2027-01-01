@@ -30,6 +30,7 @@ class CheckoutTest {
    }
   }
   fun tap(label:String)=ui.onNodeWithText(label).performClick()
+  ui.onNodeWithText("Invoice").assertDoesNotExist()
   tap("Coffee")
   tap("Home")
   tap("Sell")

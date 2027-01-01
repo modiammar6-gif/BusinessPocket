@@ -50,7 +50,11 @@ import java.util.*
       (if(type=="Invoice"&&!e.has("paid"))"   ·   Due" else ""),expanded==id,{expanded=if(expanded==id)-1 else id}){
      Text(e.getString("label"))
    if(type in listOf("Sale","Invoice","Supplier"))OutlinedButton({printBook(context,b,e)}){
-    Text(if(type=="Supplier")"Print non-negotiable check / PDF" else "Print / Save PDF")
+    Text(if(type=="Invoice")"Print archived invoice" else "Print receipt / Save PDF")
+   }
+   if(type=="Supplier"){
+    if(e.optString("memo").isNotBlank())Note(e.getString("memo"))
+    TextButton({printBook(context,b,e,true)}){Text("Print non-negotiable check")}
    }
    if(type=="Invoice"){
     if(e.has("paid"))Text("Paid · "+date(e.getLong("paid")))
@@ -115,9 +119,10 @@ import java.util.*
   BackHandler(checkout){checkout=false}
   Column(Modifier.fillMaxSize().padding(horizontal=18.dp),verticalArrangement=gap){
    Row(wide,horizontalArrangement=Arrangement.spacedBy(6.dp)){
-    listOf("Sale","Invoice","Supplier").forEach{m->FilterChip(mode==m,{mode=m;checkout=false},{Text(m)})}
+    listOf("Sale","Supplier").forEach{m->FilterChip(mode==m,{mode=m;checkout=false},{Text(m)})}
    }
    key(mode){
+   var memo by remember{mutableStateOf("")}
    var party by remember{mutableStateOf("")}
    var cash by remember{mutableStateOf("")}
    var sig by remember{mutableStateOf("")}
@@ -161,22 +166,33 @@ import java.util.*
        HorizontalDivider()
        Heading("Total   "+money(total))
       }else Heading("Supplier payment")
-    if(mode!="Sale")Field(if(supplier)"Supplier" else "Bill to · due on receipt",party){party=it}
-    if(mode!="Invoice")Field(if(supplier)"Amount paid · SEK" else "Cash received · blank for exact",cash){cash=it}
+    if(supplier){
+     Field("Supplier name",party){party=it}
+     Field("Payment for · optional",memo){memo=it}
+    }
+    Field(if(supplier)"Amount paid · SEK" else "Cash received · blank for exact",cash){cash=it}
     if(mode=="Sale"&&cash.isNotBlank())runCatching{money(cents(cash)-total)}.getOrNull()?.let{Text("Change   $it")}
     TextButton({signing=!signing}){Text(if(signing)"Hide signature" else if(sig.isBlank())"＋  Add signature" else "Edit signature")}
     AnimatedVisibility(signing){Column{Signature(sig){sig=it}}}
-    Action(when(mode){"Invoice"->"Issue invoice & deduct stock";"Supplier"->"Record payment & create check";else->"Complete sale"}){
+    Action(if(supplier)"Record supplier payment" else "Complete sale"){
      attempt{
       val n=if(supplier)cents(cash) else total
       require(n>0&&(mode=="Sale"||party.isNotBlank()))
       if(mode=="Sale"&&cash.isNotBlank())require(cents(cash)>=total)
       val label=lines.entries.joinToString("\n"){(i,q)->"$q × "+stock[i].getString("name")+" @ "+money(stock[i].getLong("price"))}
       val data=JSONObject().put("cost",sum("cost")).put("signature",sig)
-      if(mode=="Sale")data.put("Savings",n*rate/100)
+      if(supplier)data.put("memo",memo.trim()) else {
+       val products=org.json.JSONArray()
+       lines.forEach{(i,q)->
+        val x=stock[i]
+        products.put(JSONObject().put("name",x.getString("name")).put("qty",q).put("unit",x.getLong("price")))
+       }
+       data.put("Savings",n*rate/100).put("products",products)
+        .put("tendered",if(cash.isBlank())n else cents(cash))
+      }
       lines.forEach{(i,q)->stock[i].put("count",stock[i].getInt("count")-q)}
       post(mode,(party+"\n"+label).trim(),n,data)
-      if(!supplier)cart.clear();party="";cash="";sig="";checkout=false;signing=false;go("Home");tell("Saved in Activity")
+      if(!supplier)cart.clear();memo="";party="";cash="";sig="";checkout=false;signing=false;go("Home");tell("Saved in Activity")
      }
     }
    }
